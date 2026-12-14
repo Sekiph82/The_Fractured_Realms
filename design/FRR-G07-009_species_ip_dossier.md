@@ -54,7 +54,7 @@ What was done (2026-12-14):
 | Name check against well-known franchises, from the author's general knowledge | No known collision found for the six species names or "Mender". Known overlap: "Concord" was the title of a 2024 Sony Interactive Entertainment video game. Low risk as an in-world term, but it is listed for trademark review before any use in store metadata or marketing | NOT a legal search; "Concord" flagged for FRR-G11-001 |
 | Trademark/registry search for names used in store metadata or marketing, starting with "Concord" | Not done | NOT_VERIFIED; owner/legal, FRR-G11-001 |
 | Turkish meaning/pronunciation review of the names | Not done | NOT_VERIFIED; FRR-G09-002 |
-| Visual originality of species art | No art exists yet; art comes only from the VUF approved catalog and owner approval | BLOCKED by VUF-M11, IMG-V3 rows, FRR-G01-009 |
+| Visual originality of species art | No art exists yet; art comes only from the VUF approved catalog. Use requires owner approval | BLOCKED by VUF-M11, IMG-V3 rows, FRR-G01-009 |
 
 Names that were considered and dropped during drafting because they are close to existing IP or to a recent game title are not listed here, so the drafts stay free of those terms; the blocklist in the script covers the main ones.
 
@@ -68,6 +68,6 @@ Names that were considered and dropped during drafting because they are close to
 
 | Acceptance clause (TASKS.md) | Status | Evidence / reason |
 | --- | --- | --- |
-| Deliverable: original species lexicon, anatomy, architecture and legal/IP design dossier | IMPLEMENTED_PARTIAL | This draft; automated screen in `tools/check_design_docs.py`; owner creative approval, trademark search and independent QA pending |
+| Deliverable: original species lexicon, anatomy, architecture and legal/IP design dossier | IMPLEMENTED_PARTIAL | This draft; automated screen in `tools/check_design_docs.py`; creative content pending owner approval; trademark search and independent QA pending |
 | Integration only via shared engine extension/progress events | BLOCKED | Needs the frozen Engine contract (ENG-M24) and a game Unity project (G00) |
 | Negative regression evidence | BLOCKED | No runtime integration exists yet |

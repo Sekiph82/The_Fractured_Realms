@@ -2,7 +2,7 @@
 
 Task ID: FRR-G04-001 (root `TASKS.md`, milestone FRR-G04)
 Status: `DRAFT_PENDING_INDEPENDENT_QA` (documentation deliverable only; the row stays unchecked)
-Owner approval: required. World names, story beats and scenery are creative proposals; the owner can revise them (TASKS.md product thesis), and world art approval is FRR-G04-009
+Owner approval: required. World names, story beats and scenery are creative proposals; the owner can revise them (TASKS.md product thesis). World art approval is FRR-G04-009
 Gate: map/chapter implementation, Unity smoke and Factory packs stay BLOCKED by ENG-M24, LFX-M14 and VUF-M11 independent PASS
 Author: The Fractured Realms Claude specialist, 2026-12-14. Source base: `Sekiph82/The_Fractured_Realms` `980e50e`.
 
@@ -103,16 +103,16 @@ Per-world beat pattern, mapped to placeholder progress events:
 | Chapter count and size per world | Engine world/chapter contract (FRR-G04-002) | BLOCKED by ENG-M24 |
 | Real `ProgressAction` IDs | Engine contract (FRR-G04-003) | BLOCKED by ENG-M24 |
 | Which advanced mechanics exist | Engine capabilities (FRR-G06-009) | BLOCKED by ENG-M24 |
-| World art and transformation scene states | VUF catalog + owner art approval (FRR-G04-009, FRR-G01) | BLOCKED by VUF-M11 and owner |
+| World art and transformation scene states | VUF catalog; world art requires owner approval (FRR-G04-009, FRR-G01) | BLOCKED by VUF-M11 and pending owner approval |
 | English/Turkish text | FRR-G04-007, FRR-G09-002 | Not started |
 
 ## Acceptance status for FRR-G04-001
 
 | Acceptance clause (TASKS.md) | Status | Evidence / reason |
 | --- | --- | --- |
-| Define 6 initial worlds with names, distinct scenery and story beats | IMPLEMENTED_PARTIAL | This draft; `tools/check_design_docs.py` checks the six worlds and their canonical order; owner creative approval and independent QA pending |
+| Define 6 initial worlds with names, distinct scenery and story beats | IMPLEMENTED_PARTIAL | This draft; `tools/check_design_docs.py` checks the six worlds and their canonical order; creative content pending owner approval; independent QA pending |
 | Version/commit identification | IMPLEMENTED_PARTIAL | Source base `980e50e`; Engine/Factory versions cannot be pinned before their gates |
 | No divergence from engine rules | IMPLEMENTED_PARTIAL | Plan adds no rules; every mechanic is "Engine permitting" |
 | Matching Level Factory schema where applicable | BLOCKED | Needs LFX-M14 PASS |
 | Title-specific smoke/regression in Unity 6.6, positive/negative tests | BLOCKED | No game Unity project until G00 gates pass |
-| Drive-linked audit proof | NOT_VERIFIED | Evidence location under the Claude-only workflow is for the Master/owner to confirm |
+| Drive-linked audit proof | NOT_VERIFIED | Evidence location under the Claude-only workflow is for the Master/owner to decide |

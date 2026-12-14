@@ -75,6 +75,6 @@ Final move counts, goal counts and star thresholds for L1-L4 come from Factory a
 | No divergence from engine rules | IMPLEMENTED_PARTIAL | Section 4/5 add no rule; final check needs the frozen Engine (ENG-M24) |
 | Matching Level Factory schema where applicable | BLOCKED | Needs LFX-M14 PASS schema |
 | Title-specific smoke/regression in Unity 6.6, positive/negative tests | BLOCKED | No game Unity project until G00 (ENG-M24, LFX-M14, VUF-M11) |
-| Drive-linked audit proof | NOT_VERIFIED | Evidence location under the Claude-only workflow is for the Master/owner to confirm |
+| Drive-linked audit proof | NOT_VERIFIED | Evidence location under the Claude-only workflow is for the Master/owner to decide |
 
 The checkbox must stay `[ ]` until every clause above is met by real evidence and an independent reviewer.

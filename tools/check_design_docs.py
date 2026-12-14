@@ -75,49 +75,48 @@ CSHARP_KEYWORD = re.compile(
 CSHARP_PUNCT = re.compile(r"[;{}]\s*$", re.MULTILINE)
 
 # Creative drafts: owner approval must stay pending and may never be claimed.
+# ALLOW-LIST rule: every clause (split at . ; ! ? followed by space, or a newline; NOT at
+# ":" or ",") that mentions the owner together with an approval word must be covered by
+# one of the fixed pending templates below and must contain no completion/affirmation
+# token. Every other mention is flagged. Fail-closed is intended.
 CREATIVE_DOC_PREFIXES = ("FRR-G03-001", "FRR-G04-001", "FRR-G07-009")
-_SIGNOFF = r"(?:sign\s*-?\s*off|signoff|go\s*-?\s*ahead|green\s*-?\s*light)"
-_DONE_VERB = r"(?:granted|given|received|obtained|recorded|secured|provided|complete|completed)"
-APPROVAL_CLAIM = re.compile(
-    r"owner[\s-]+(?:approved|accepted|signed(?:[\s-]+off)?|sanctioned|confirmed|greenlit|green-lit)"
-    r"|owner(?:'s)?[\s-]+(?:" + _SIGNOFF + r"|approval\s+(?:was\s+|has\s+been\s+|is\s+)?" + _DONE_VERB + r")"
-    r"|(?:approved|accepted|signed[\s-]+off|sanctioned|confirmed|ok'?d|cleared|greenlit|green-lit|"
-    r"green-lighted|greenlighted|endorsed|ratified|blessed)\s+by\s+(?:the\s+)?owner"
-    r"|owner\s+(?:has\s+|have\s+|had\s+)?(?:approved|accepted|signed\s+off|agreed|greenlit|endorsed|ratified)"
-    r"|owner\s+(?:has\s+|have\s+|had\s+)?(?:gave|given|granted|provided|issued)\s+"
-    r"(?:(?:their|his|her|its|the|a|an|final|explicit|formal|full)\s+)*(?:approval|" + _SIGNOFF + r")"
-    r"|(?:approval|" + _SIGNOFF + r")\s+(?:was\s+|has\s+been\s+|is\s+)?" + _DONE_VERB
-    + r"\s+(?:by|from)\s+(?:the\s+)?owner"
-    r"|owner\s+approval:\s*`?(?!required\b)\w+"
-    # "owner (art/creative/final) approval" or sign-off with a completion word later in the clause
-    r"|owner(?:'s)?\s+(?:[a-z]+\s+)?(?:approval|" + _SIGNOFF + r")\b(?=[^.;!?\n]*\b"
-    r"(?:obtained|granted|received|given|secured|done|complete|completed|recorded|achieved|"
-    r"in\s+hand|on\s+file)\b)",
+OWNER_WORD = re.compile(r"\bowner(?:'s|s|s')?(?![A-Za-z])", re.IGNORECASE)
+APPROVAL_WORD = re.compile(
+    r"(?<![A-Za-z])(?:approv\w*|sign\s*-?\s*off\w*|signoff\w*|signed|signs?|"
+    r"green\s*-?\s*l(?:it|ight\w*)|ok|okay\w*|ok'?d|endors\w*|ratif\w*|accept\w*|sanction\w*|"
+    r"agree\w*|bless\w*|cleared|confirm\w*|consent\w*|authori[sz]\w*|permission)(?![A-Za-z])",
     re.IGNORECASE)
-# A claim phrase is exempt only when it directly follows a pending verb or a negation,
-# e.g. "needs owner sign-off", "awaiting owner sign-off", "pending owner approval".
-# Temporal words (after/before/until/once/when) are deliberately NOT exemptions:
-# "finalised after owner sign-off" asserts that the sign-off happened.
-PENDING_BEFORE = re.compile(
-    r"(?P<det>\b(?:the|a|an|this|that|its|their|our|his|her|any|each)\s+)?"
-    r"\b(?:pending|needs?|need\s+an?|requires?|required|awaiting|await|without|"
-    r"not(?:\s+yet)?|never|no|unless)\s+(?:the\s+|an?\s+|explicit\s+|final\s+)?$",
+_PENDING_WORD = r"(?:needs?|awaiting|awaits|pending|requires?|required|without)"
+_OWNER_APPROVAL = r"owner(?:'s)?\s+(?:approval|sign\s*-?\s*off|signoff)"
+PENDING_TEMPLATES = (
+    # "needs / awaiting / pending / requires / required / without owner approval|sign-off"
+    re.compile(r"\b(?P<pw>" + _PENDING_WORD + r")\s+(?:the\s+|an?\s+)?" + _OWNER_APPROVAL
+               + r"(?![A-Za-z-])", re.IGNORECASE),
+    # "owner approval|sign-off is/remains (still) required|needed|pending|outstanding"
+    re.compile(r"\b" + _OWNER_APPROVAL + r"\s+(?:is|remains|stays)\s+(?:still\s+)?"
+               r"(?:required|needed|pending|outstanding)\b", re.IGNORECASE),
+    # header form "Owner approval: required"
+    re.compile(r"^\s*owner\s+approval:\s*`?required\b", re.IGNORECASE),
+)
+# "pending"/"required" after a determiner are adjectives ("the required owner sign-off").
+ADJECTIVE_DETERMINER = re.compile(
+    r"\b(?:the|a|an|this|that|these|those|its|their|our|his|her|my|your|any|each)\s+$", re.IGNORECASE)
+AFFIRMATION = re.compile(
+    r"(?<![A-Za-z])(?:done|yes|ok|okay\w*|granted|obtained|received|given|gave|secured|signed|"
+    r"complete|completed|approved|accepted|in\s+place|in\s+hand|on\s+file|have|has|had|got|gotten|"
+    r"cleared|confirmed|finali[sz]ed|achieved|recorded|greenlit)(?![A-Za-z])|[✓✔✅]",
     re.IGNORECASE)
-# The exemption is dropped when the same clause reports completion, which also covers
-# "required"/"pending" used as adjectives: "The required owner sign-off was obtained."
-COMPLETION_AFTER = re.compile(
-    r"\b(?:obtained|granted|received|given|gave|done|secured|signed|complete|completed|approved|"
-    r"accepted|recorded|confirmed|cleared|finali[sz]ed|achieved|got|gotten|in\s+hand|on\s+file)\b",
-    re.IGNORECASE)
-CLAUSE_END = re.compile(r"[.;!?\n]")  # ":" and "," do not end a clause
-# Hyphen look-alikes and invisible characters are normalised before approval checks.
-_HYPHENS = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2212\ufe63\uff0d"), "-")
-_SPACES = dict.fromkeys(map(ord, "\u00a0\u2007\u202f"), " ")
-_INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u2060\ufeff"), None)
+CLAUSE_SPLIT = re.compile(r"(?<=[.;!?])\s+|\n")
+# Quote, hyphen and space look-alikes and invisible characters are normalised first.
+_QUOTES = {**dict.fromkeys(map(ord, "‘’‚‛′ʼ＇"), "'"),
+           **dict.fromkeys(map(ord, "“”„‟″＂"), '"')}
+_HYPHENS = dict.fromkeys(map(ord, "‐‑‒–−﹣－"), "-")
+_SPACES = dict.fromkeys(map(ord, "   "), " ")
+_INVISIBLE = dict.fromkeys(map(ord, "­​‌‍⁠﻿"), None)
 
 
 def normalise(text: str) -> str:
-    return text.translate(_HYPHENS).translate(_SPACES).translate(_INVISIBLE)
+    return text.translate(_QUOTES).translate(_HYPHENS).translate(_SPACES).translate(_INVISIBLE)
 
 
 # Words that must not follow "required" on the "Owner approval:" header line.
@@ -131,6 +130,8 @@ HEADER_CLAIM_WORDS = re.compile(
 BARE_GUID = re.compile(
     r"(?<![0-9A-Fa-f])(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![0-9A-Fa-f])")
+
+HASH_LABEL = re.compile(r"\b(?:md5|sha-?\d*|hash|checksum|digest)\b", re.IGNORECASE)
 
 # Exact layouts (mirrors Dino_Islands tools/check_design_docs.py at 51678c7): any coordinate
 # pair, inline x/y, row/column cell reference, YAML x/y pair, or a character grid of two or
@@ -157,7 +158,7 @@ GRID_LINES = (
 
 def is_grid_line(line: str) -> bool:
     compact = line.replace(" ", "").replace("|", "")
-    if not compact or len(set(compact)) == 1 and compact[0] in "*_#-=":
+    if not compact or len(set(compact)) == 1 and compact[0] in "*_#-=.":
         return False  # markdown rules/emphasis ("****", "____", "---")
     return any(pattern.match(line) for pattern in GRID_LINES)
 
@@ -228,21 +229,36 @@ def check_copy_markers(name: str, text: str) -> list[str]:
     return errors
 
 
-def _claim_is_pending(text: str, match: re.Match) -> bool:
-    """True only for a pending/negated phrase whose clause reports no completion."""
-    line_start = text.rfind("\n", 0, match.start()) + 1
-    pending = PENDING_BEFORE.search(text[line_start:match.start()])
-    if not pending or pending.group("det"):
-        return False  # no pending word, or it is an adjective ("the required sign-off")
-    if re.search(_DONE_VERB, match.group(0), re.IGNORECASE):
-        return False  # the phrase itself says "approval was granted"
-    end = CLAUSE_END.search(text, match.end())
-    rest = text[match.end():end.start() if end else len(text)]
-    return not COMPLETION_AFTER.search(rest)
+def _pending_spans(clause: str) -> list[tuple[int, int]]:
+    spans = []
+    for pattern in PENDING_TEMPLATES:
+        for match in pattern.finditer(clause):
+            pw = match.groupdict().get("pw")
+            if pw and pw.lower() in ("pending", "required") and \
+                    ADJECTIVE_DETERMINER.search(clause[:match.start()]):
+                continue  # adjective use, not a pending template
+            spans.append(match.span())
+    return spans
+
+
+def approval_clause_violation(clause: str) -> str | None:
+    """Return a reason if a clause mentions owner approval outside the pending templates."""
+    owners = list(OWNER_WORD.finditer(clause))
+    approvals = list(APPROVAL_WORD.finditer(clause))
+    if not owners or not approvals:
+        return None
+    affirm = AFFIRMATION.search(clause)
+    if affirm:
+        return f"completion/affirmation token '{affirm.group(0)}'"
+    spans = _pending_spans(clause)
+    for match in owners + approvals:
+        if not any(start <= match.start() and match.end() <= end for start, end in spans):
+            return f"'{match.group(0)}' is not part of a pending template"
+    return None
 
 
 def check_creative_approval(name: str, text: str) -> list[str]:
-    """Creative drafts keep 'Owner approval: required' and never claim approval."""
+    """Creative drafts keep 'Owner approval: required' and only use pending approval templates."""
     errors = []
     text = normalise(text)
     head_lines = text.splitlines()[:25]
@@ -253,11 +269,12 @@ def check_creative_approval(name: str, text: str) -> list[str]:
         claim = HEADER_CLAIM_WORDS.search(header[0])
         if claim:
             errors.append(f"{name}: 'Owner approval' header contains approval claim '{claim.group(0)}'")
-    for match in APPROVAL_CLAIM.finditer(text):
-        if _claim_is_pending(text, match):
-            continue
-        line = text.count("\n", 0, match.start()) + 1
-        errors.append(f"{name}:{line}: creative draft claims owner approval ('{match.group(0)}')")
+    for number, line in enumerate(text.splitlines(), start=1):
+        for clause in CLAUSE_SPLIT.split(line):
+            reason = approval_clause_violation(clause)
+            if reason:
+                errors.append(f"{name}:{number}: owner-approval wording outside the allow-list "
+                              f"({reason}): '{clause.strip()[:90]}'")
     return errors
 
 
@@ -265,6 +282,10 @@ def check_guids_and_layouts(name: str, text: str) -> list[str]:
     """Reject bare GUIDs/UUIDs and exact board layouts (coordinates, cells, grids)."""
     errors = []
     for match in BARE_GUID.finditer(text):
+        line_end = text.find("\n", match.end())
+        line_text = text[text.rfind("\n", 0, match.start()) + 1:line_end if line_end >= 0 else len(text)]
+        if HASH_LABEL.search(line_text):
+            continue  # a labelled checksum (MD5/SHA/hash) is not a Unity GUID
         line = text.count("\n", 0, match.start()) + 1
         errors.append(f"{name}:{line}: bare GUID/UUID '{match.group(0)}' looks like pasted asset data")
     for label, pattern in LAYOUT_MARKERS:
@@ -332,6 +353,7 @@ def check_species_table(name: str, text: str) -> list[str]:
 
 def check_text(name: str, text: str, base: Path) -> list[str]:
     errors = []
+    text = normalise(text)
     if name.lower() != "readme.md":
         errors += check_headers(name, text)
     errors += check_blocklist(name, text)
@@ -439,8 +461,8 @@ def self_test() -> int:
          good_header + species + "The owner has approved the lexicon.\n", True),
         ("leading filler does not hide a claim", "FRR-G04-001_w.md",
          good_header + worlds + "No doubt, owner-approved.\n", True),
-        ("pending sign-off wording is fine", "FRR-G04-001_w.md",
-         good_header + worlds + "Story needs owner sign-off; names are not yet owner-approved.\n", False),
+        ("'not yet owner-approved' is outside the allow-list (fail-closed)", "FRR-G04-001_w.md",
+         good_header + worlds + "Story needs owner sign-off; names are not yet owner-approved.\n", True),
         # G03-001 is now a creative doc
         ("G03-001 header 'not required'", "FRR-G03-001_r.md",
          good_header.replace("Owner approval: required", "Owner approval: not required"), True),
@@ -537,6 +559,49 @@ def self_test() -> int:
         ("normal markdown table is not a grid", "x.md",
          good_header + "| Level | Kind | Board | Limit |\n| --- | --- | --- | --- |\n| L1 | Moves | 6 x 7 | 14 |\n",
          False),
+        # v3 allow-list: QA must-fail sentences on e8734d1
+        ("'Pending owner approval: done.'", "FRR-G04-001_w.md",
+         good_header + worlds + "Pending owner approval: done.\n", True),
+        ("'Required owner sign-off: yes.'", "FRR-G07-009_s.md",
+         good_header + species + "Required owner sign-off: yes.\n", True),
+        ("curly apostrophe (U+2019) 'the owner's sign-off'", "FRR-G04-001_w.md",
+         good_header + worlds + "Story has the owner\u2019s sign-off.\n", True),
+        ("'We have the owner's approval.'", "FRR-G03-001_r.md",
+         good_header + "We have the owner's approval.\n", True),
+        ("'Approval from the owner was received.'", "FRR-G04-001_w.md",
+         good_header + worlds + "Approval from the owner was received.\n", True),
+        ("'The owner has signed.'", "FRR-G07-009_s.md", good_header + species + "The owner has signed.\n", True),
+        ("'Owner okayed it.'", "FRR-G04-001_w.md", good_header + worlds + "Owner okayed it.\n", True),
+        ("'pending owner approval' with check mark", "FRR-G04-001_w.md",
+         good_header + worlds + "Pending owner approval \u2713\n", True),
+        ("'requires owner approval, in place'", "FRR-G03-001_r.md",
+         good_header + "Requires owner approval, in place.\n", True),
+        ("'owner approval ok'", "FRR-G07-009_s.md", good_header + species + "Owner approval ok\n", True),
+        ("'The owner endorsed the names.'", "FRR-G07-009_s.md",
+         good_header + species + "The owner endorsed the names.\n", True),
+        ("'pending owner approval' plus a second owner mention", "FRR-G04-001_w.md",
+         good_header + worlds + "Pending owner approval for the art the owner liked.\n", True),
+        # v3 allow-list: must-pass templates
+        ("'needs owner sign-off' passes", "FRR-G04-001_w.md",
+         good_header + worlds + "Story needs owner sign-off\n", False),
+        ("'awaiting owner sign-off' passes", "FRR-G07-009_s.md",
+         good_header + species + "Names are awaiting owner sign-off\n", False),
+        ("'pending owner approval' passes", "FRR-G03-001_r.md", good_header + "pending owner approval\n", False),
+        ("'requires owner approval' passes", "FRR-G03-001_r.md", good_header + "requires owner approval\n", False),
+        ("'This requires owner approval.' passes", "FRR-G04-001_w.md",
+         good_header + worlds + "This requires owner approval.\n", False),
+        ("'Owner sign-off is required before M5.' passes", "FRR-G07-009_s.md",
+         good_header + species + "Owner sign-off is required before M5.\n", False),
+        ("'needs owner approval for the final names' passes", "FRR-G07-009_s.md",
+         good_header + species + "Final names need owner approval for the store listing.\n", False),
+        ("approval word without owner is not a mention", "FRR-G04-001_w.md",
+         good_header + worlds + "Art comes from the VUF approved catalog.\n", False),
+        # v3 non-blocking
+        ("32-hex labelled MD5 is allowed", "x.md",
+         good_header + "MD5: 0123456789abcdef0123456789abcdef\n", False),
+        ("32-hex labelled hash is allowed", "x.md",
+         good_header + "Pack hash 0123456789abcdef0123456789abcdef (sha-256 prefix)\n", False),
+        ("'....' lines are not a grid", "x.md", good_header + "....\n....\n", False),
     ]
     failures = 0
     for label, name, text, expect_errors in cases:
