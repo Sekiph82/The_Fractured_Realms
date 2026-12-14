@@ -76,22 +76,50 @@ CSHARP_PUNCT = re.compile(r"[;{}]\s*$", re.MULTILINE)
 
 # Creative drafts: owner approval must stay pending and may never be claimed.
 CREATIVE_DOC_PREFIXES = ("FRR-G03-001", "FRR-G04-001", "FRR-G07-009")
+_SIGNOFF = r"(?:sign\s*-?\s*off|signoff|go\s*-?\s*ahead|green\s*-?\s*light)"
+_DONE_VERB = r"(?:granted|given|received|obtained|recorded|secured|provided|complete|completed)"
 APPROVAL_CLAIM = re.compile(
-    r"owner[\s-]+(?:approved|accepted|signed(?:[\s-]+off)?|sanctioned|confirmed)"
-    r"|owner(?:'s)?[\s-]+(?:sign[\s-]?off|signoff|approval\s+(?:was\s+|has\s+been\s+|is\s+)?"
-    r"(?:granted|given|received|obtained|recorded|complete|completed))"
-    r"|(?:approved|accepted|signed[\s-]+off|sanctioned|confirmed|ok'?d|cleared)\s+by\s+(?:the\s+)?owner"
-    r"|owner\s+(?:has\s+|have\s+)?(?:approved|accepted|signed\s+off|agreed)"
-    r"|owner\s+approval:\s*`?(?!required\b)\w+",
+    r"owner[\s-]+(?:approved|accepted|signed(?:[\s-]+off)?|sanctioned|confirmed|greenlit|green-lit)"
+    r"|owner(?:'s)?[\s-]+(?:" + _SIGNOFF + r"|approval\s+(?:was\s+|has\s+been\s+|is\s+)?" + _DONE_VERB + r")"
+    r"|(?:approved|accepted|signed[\s-]+off|sanctioned|confirmed|ok'?d|cleared|greenlit|green-lit|"
+    r"green-lighted|greenlighted|endorsed|ratified|blessed)\s+by\s+(?:the\s+)?owner"
+    r"|owner\s+(?:has\s+|have\s+|had\s+)?(?:approved|accepted|signed\s+off|agreed|greenlit|endorsed|ratified)"
+    r"|owner\s+(?:has\s+|have\s+|had\s+)?(?:gave|given|granted|provided|issued)\s+"
+    r"(?:(?:their|his|her|its|the|a|an|final|explicit|formal|full)\s+)*(?:approval|" + _SIGNOFF + r")"
+    r"|(?:approval|" + _SIGNOFF + r")\s+(?:was\s+|has\s+been\s+|is\s+)?" + _DONE_VERB
+    + r"\s+(?:by|from)\s+(?:the\s+)?owner"
+    r"|owner\s+approval:\s*`?(?!required\b)\w+"
+    # "owner (art/creative/final) approval" or sign-off with a completion word later in the clause
+    r"|owner(?:'s)?\s+(?:[a-z]+\s+)?(?:approval|" + _SIGNOFF + r")\b(?=[^.;!?\n]*\b"
+    r"(?:obtained|granted|received|given|secured|done|complete|completed|recorded|achieved|"
+    r"in\s+hand|on\s+file)\b)",
     re.IGNORECASE)
-# A claim phrase is not a claim only when it directly follows a pending verb or a negation,
-# e.g. "needs owner sign-off", "awaiting owner sign-off", "not yet owner-approved".
+# A claim phrase is exempt only when it directly follows a pending verb or a negation,
+# e.g. "needs owner sign-off", "awaiting owner sign-off", "pending owner approval".
 # Temporal words (after/before/until/once/when) are deliberately NOT exemptions:
 # "finalised after owner sign-off" asserts that the sign-off happened.
 PENDING_BEFORE = re.compile(
+    r"(?P<det>\b(?:the|a|an|this|that|its|their|our|his|her|any|each)\s+)?"
     r"\b(?:pending|needs?|need\s+an?|requires?|required|awaiting|await|without|"
     r"not(?:\s+yet)?|never|no|unless)\s+(?:the\s+|an?\s+|explicit\s+|final\s+)?$",
     re.IGNORECASE)
+# The exemption is dropped when the same clause reports completion, which also covers
+# "required"/"pending" used as adjectives: "The required owner sign-off was obtained."
+COMPLETION_AFTER = re.compile(
+    r"\b(?:obtained|granted|received|given|gave|done|secured|signed|complete|completed|approved|"
+    r"accepted|recorded|confirmed|cleared|finali[sz]ed|achieved|got|gotten|in\s+hand|on\s+file)\b",
+    re.IGNORECASE)
+CLAUSE_END = re.compile(r"[.;!?\n]")  # ":" and "," do not end a clause
+# Hyphen look-alikes and invisible characters are normalised before approval checks.
+_HYPHENS = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2212\ufe63\uff0d"), "-")
+_SPACES = dict.fromkeys(map(ord, "\u00a0\u2007\u202f"), " ")
+_INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u2060\ufeff"), None)
+
+
+def normalise(text: str) -> str:
+    return text.translate(_HYPHENS).translate(_SPACES).translate(_INVISIBLE)
+
+
 # Words that must not follow "required" on the "Owner approval:" header line.
 HEADER_CLAIM_WORDS = re.compile(
     r"\b(?:granted|given|received|obtained|approved|accepted|signed|sign[\s-]?off|signoff|"
@@ -107,15 +135,32 @@ BARE_GUID = re.compile(
 # Exact layouts (mirrors Dino_Islands tools/check_design_docs.py at 51678c7): any coordinate
 # pair, inline x/y, row/column cell reference, YAML x/y pair, or a character grid of two or
 # more consecutive grid-only lines. Board sizes such as "9x9" or "6 x 7" stay allowed.
+# A single coordinate pair stays flagged even in prose, by design: exact layouts are
+# prohibited here and one pair is enough to start rebuilding a layout. Write "1 or 2",
+# "1-2" or "L1, L2" instead. Plural lists ("rows 3 and 4", "tiles 4, 5") are allowed.
 LAYOUT_MARKERS = (
     ("coordinate pair", re.compile(r"[(\[]\s*\d+\s*[,;]\s*\d+\s*[)\]]")),
     ("inline x/y", re.compile(r"\bx\s*[=:]\s*\d+\s*[,;]?\s*y\s*[=:]\s*\d+", re.IGNORECASE)),
     ("row/column cell", re.compile(
-        r"\b(?:row|column|col|cell|tile)s?\s*#?\d+\s*(?:,|/|and|x)\s*(?:(?:row|column|col)\s*#?)?\d+\b",
-        re.IGNORECASE)),
+        r"\b(?:row\s*#?\d+\s*(?:,|/|and|x)?\s*col(?:umn)?|col(?:umn)?\s*#?\d+\s*(?:,|/|and|x)?\s*row)"
+        r"\s*#?\d+\b", re.IGNORECASE)),
+    ("cell reference", re.compile(r"\b(?:cell|tile|square)\s*#?\d+\s*[,/x]\s*\d+\b", re.IGNORECASE)),
     ("scene x/y layout", re.compile(r"^\s*-?\s*x:\s*\d+\s*\n\s*y:\s*\d+", re.MULTILINE)),
 )
-GRID_LINE = re.compile(r"^\s*(?:[.#*_oOxXB0-9]\s*){4,}$")
+_GRID_TOKEN = r"[A-Za-z0-9.#*_~^@%+=-]"
+GRID_LINES = (
+    re.compile(r"^\s*(?:[.#*_oOxXB0-9]\s*){4,}$"),                     # compact: "X.X.X"
+    re.compile(r"^\s*(?:" + _GRID_TOKEN + r"\s+){3,}" + _GRID_TOKEN + r"\s*$"),  # "R G B Y"
+    re.compile(r"^\s*\|(?:\s*" + _GRID_TOKEN + r"?\s*\|){4,}\s*$"),     # "| X | . | X | . |"
+)
+
+
+def is_grid_line(line: str) -> bool:
+    compact = line.replace(" ", "").replace("|", "")
+    if not compact or len(set(compact)) == 1 and compact[0] in "*_#-=":
+        return False  # markdown rules/emphasis ("****", "____", "---")
+    return any(pattern.match(line) for pattern in GRID_LINES)
+
 
 # Monetization/tracking features are owner-reserved and OFF. Any line in a design draft
 # that mentions them must also carry an explicit guard word saying they stay off/gated.
@@ -183,9 +228,23 @@ def check_copy_markers(name: str, text: str) -> list[str]:
     return errors
 
 
+def _claim_is_pending(text: str, match: re.Match) -> bool:
+    """True only for a pending/negated phrase whose clause reports no completion."""
+    line_start = text.rfind("\n", 0, match.start()) + 1
+    pending = PENDING_BEFORE.search(text[line_start:match.start()])
+    if not pending or pending.group("det"):
+        return False  # no pending word, or it is an adjective ("the required sign-off")
+    if re.search(_DONE_VERB, match.group(0), re.IGNORECASE):
+        return False  # the phrase itself says "approval was granted"
+    end = CLAUSE_END.search(text, match.end())
+    rest = text[match.end():end.start() if end else len(text)]
+    return not COMPLETION_AFTER.search(rest)
+
+
 def check_creative_approval(name: str, text: str) -> list[str]:
     """Creative drafts keep 'Owner approval: required' and never claim approval."""
     errors = []
+    text = normalise(text)
     head_lines = text.splitlines()[:25]
     header = [ln for ln in head_lines if ln.startswith("Owner approval:")]
     if len(header) != 1 or not re.match(r"^Owner approval:\s*required\b", header[0]):
@@ -195,9 +254,7 @@ def check_creative_approval(name: str, text: str) -> list[str]:
         if claim:
             errors.append(f"{name}: 'Owner approval' header contains approval claim '{claim.group(0)}'")
     for match in APPROVAL_CLAIM.finditer(text):
-        line_start = text.rfind("\n", 0, match.start()) + 1
-        before = text[line_start:match.start()]
-        if PENDING_BEFORE.search(before):
+        if _claim_is_pending(text, match):
             continue
         line = text.count("\n", 0, match.start()) + 1
         errors.append(f"{name}:{line}: creative draft claims owner approval ('{match.group(0)}')")
@@ -217,7 +274,7 @@ def check_guids_and_layouts(name: str, text: str) -> list[str]:
                           f"({label}: '{match.group(0).strip()}')")
     run_start = None
     for number, line in enumerate(text.splitlines() + [""], start=1):
-        if GRID_LINE.match(line):
+        if is_grid_line(line):
             run_start = run_start or number
             continue
         if run_start is not None and number - run_start >= 2:
@@ -426,6 +483,60 @@ def self_test() -> int:
         ("character grid", "x.md", good_header + "```\nX . X . X\n. X . X .\n```\n", True),
         ("board size 9x9 is allowed", "x.md", good_header + "A 9x9 board and a 6 x 7 board.\n", False),
         ("single numeric line is not a grid", "x.md", good_header + "2026\n", False),
+        # v2: adjective "required"/"pending" and completion in the same clause (QA FAIL on 82ff227)
+        ("'The required owner sign-off was obtained.'", "FRR-G04-001_w.md",
+         good_header + worlds + "The required owner sign-off was obtained.\n", True),
+        ("'Pending owner approval was granted.'", "FRR-G07-009_s.md",
+         good_header + species + "Pending owner approval was granted.\n", True),
+        ("'A pending owner sign-off exists.' (adjective)", "FRR-G04-001_w.md",
+         good_header + worlds + "A pending owner sign-off exists.\n", True),
+        ("'The pending owner approval is complete.'", "FRR-G03-001_r.md",
+         good_header + "The pending owner approval is complete.\n", True),
+        ("'Required owner sign-off: secured.'", "FRR-G04-001_w.md",
+         good_header + worlds + "Required owner sign-off: secured.\n", True),
+        ("'Needs owner sign-off, which was received.'", "FRR-G07-009_s.md",
+         good_header + species + "Needs owner sign-off, which was received.\n", True),
+        ("'Awaiting owner sign-off - now done.'", "FRR-G04-001_w.md",
+         good_header + worlds + "Awaiting owner sign-off \u2014 now done.\n", True),
+        ("'requires owner approval, now in hand'", "FRR-G03-001_r.md",
+         good_header + "This requires owner approval, now in hand.\n", True),
+        ("'pending owner approval' alone passes", "FRR-G07-009_s.md",
+         good_header + species + "Names stay pending owner approval\n", False),
+        ("'pending owner approval.' passes", "FRR-G04-001_w.md",
+         good_header + worlds + "Story text is pending owner approval.\n", False),
+        ("'requires owner approval' passes", "FRR-G03-001_r.md",
+         good_header + "Layout choice requires owner approval.\n", False),
+        ("'without owner sign-off' passes", "FRR-G04-001_w.md",
+         good_header + worlds + "Nothing ships without owner sign-off.\n", False),
+        # v2: more claim wordings
+        ("'owner gave approval'", "FRR-G04-001_w.md", good_header + worlds + "The owner gave approval.\n", True),
+        ("'owner gave final approval'", "FRR-G07-009_s.md",
+         good_header + species + "Owner gave final approval yesterday.\n", True),
+        ("'greenlit by the owner'", "FRR-G04-001_w.md", good_header + worlds + "Greenlit by the owner.\n", True),
+        ("'approval granted by owner'", "FRR-G07-009_s.md",
+         good_header + species + "Approval granted by owner.\n", True),
+        ("'sign-off received from the owner'", "FRR-G03-001_r.md",
+         good_header + "Sign-off received from the owner.\n", True),
+        ("non-breaking hyphen (U+2011) owner sign-off", "FRR-G04-001_w.md",
+         good_header + worlds + "Story has owner sign\u2011off.\n", True),
+        ("soft hyphen (U+00AD) inside owner-approved", "FRR-G07-009_s.md",
+         good_header + species + "Names are owner-ap\u00adproved.\n", True),
+        ("non-breaking hyphen pending still passes", "FRR-G04-001_w.md",
+         good_header + worlds + "Story needs owner sign\u2011off.\n", False),
+        # v2: fewer layout false positives
+        ("'rows 3 and 4' is allowed", "x.md", good_header + "Blockers fill rows 3 and 4.\n", False),
+        ("'tiles 4, 5' is allowed", "x.md", good_header + "Use tiles 4, 5 and 6 of the atlas.\n", False),
+        ("'columns 2/3' is allowed", "x.md", good_header + "Columns 2/3 stay open.\n", False),
+        ("lone '(1, 2)' stays flagged by design", "x.md", good_header + "Pick options (1, 2) first.\n", True),
+        ("'column 2 row 7' still flagged", "x.md", good_header + "Rune at column 2 row 7.\n", True),
+        ("singular 'tile 4,5' still flagged", "x.md", good_header + "Rune on tile 4,5.\n", True),
+        ("markdown '****' lines are not a grid", "x.md", good_header + "****\n****\n", False),
+        ("markdown '---'/'___' lines are not a grid", "x.md", good_header + "---\n___\n---\n", False),
+        ("letter grid", "x.md", good_header + "R G B Y\nY B G R\n", True),
+        ("pipe-table grid", "x.md", good_header + "| X | . | X | . |\n| . | X | . | X |\n", True),
+        ("normal markdown table is not a grid", "x.md",
+         good_header + "| Level | Kind | Board | Limit |\n| --- | --- | --- | --- |\n| L1 | Moves | 6 x 7 | 14 |\n",
+         False),
     ]
     failures = 0
     for label, name, text, expect_errors in cases:
@@ -438,6 +549,8 @@ def self_test() -> int:
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1] != "--self-test"):
         print(__doc__, file=sys.stderr)
         sys.exit(2)
