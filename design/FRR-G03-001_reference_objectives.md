@@ -2,7 +2,7 @@
 
 Task ID: FRR-G03-001 (root `TASKS.md`, milestone FRR-G03)
 Status: `DRAFT_PENDING_INDEPENDENT_QA` (documentation deliverable only; the row stays unchecked)
-Owner approval: not required for this reference note; level feel and pacing are owner-approved later in FRR-G03-008
+Owner approval: required for any creative choice in this note; the piece and obstacle named in section 4 are proposals pending owner approval (FRR-G01-009/010), and level feel and pacing are owner-approved later in FRR-G03-008
 Gate: Unity smoke, Level Factory schema match and level authoring stay BLOCKED by ENG-M24, LFX-M14 and VUF-M11 independent PASS
 Author: The Fractured Realms Claude specialist, 2026-12-14. Source base: `Sekiph82/The_Fractured_Realms` `980e50e`.
 
@@ -45,10 +45,10 @@ TASKS.md already fixes the teaching order for our first four levels (FRR-G03-002
 
 | Our level | Row | Teaching goal (from TASKS.md) | Reference idea reused | What changes |
 | --- | --- | --- | --- | --- |
-| L1 | FRR-G03-002 | Guided 3-match swap, hand/pointer hint, valid move list | Ref L1: small board, generous budget, no blockers | Moves-based, but the win goal is a **collect-piece goal** (for example "collect N fire prisms"). The Engine's goal model has no score-only goal; score drives stars only. Controlled starting layout, not random fill |
+| L1 | FRR-G03-002 | Guided 3-match swap, hand/pointer hint, valid move list | Ref L1: small board, generous budget, no blockers | Moves-based, with a proposed **collect-piece goal** (example only: "collect N fire prisms"; which piece is used is a proposal pending owner approval). The Engine's goal model has no score-only goal; score drives stars only. Controlled starting layout, not random fill |
 | L2 | FRR-G03-003 | 4-match and line special, controlled start | Shared 4-match rule | Starting layout must guarantee one 4-match. Special direction comes from the Engine, never from an unseeded random call |
 | L3 | FRR-G03-004 | 5-match and color special, or a second goal | Ref L3 lesson (specials pay off) | **No timer.** Timed play is an optional mode that stays OFF (FRR-G12-011). Ref L3's time pressure becomes a moves budget |
-| L4 | FRR-G03-005 | First title-specific obstacle or restoration objective | Ref L2 (blockers broken by adjacent matches) | Introduces **sealed runes** (theme obstacle from the product thesis), mapped to an Engine obstacle capability and a clear-obstacle goal. Our own layout |
+| L4 | FRR-G03-005 | First title-specific obstacle or restoration objective | Ref L2 (blockers broken by adjacent matches) | Proposed: introduce **sealed runes** (a candidate theme obstacle from the product thesis, pending owner approval in FRR-G01-010), mapped to an Engine obstacle capability and a clear-obstacle goal. Our own layout |
 
 The FTUE envelope in FRR-G03-009 (teach swap/special/goal in L1-L3 only, idle legal hint, no forced monetization) applies to all four.
 

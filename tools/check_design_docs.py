@@ -55,20 +55,42 @@ IP_BLOCKLIST = (
 )
 
 # Signs that third-party Unity/C# source or scene YAML was pasted into a draft.
+# Checked anywhere in the text, inside or outside code fences.
 COPY_MARKERS = (
     re.compile(r"```\s*(csharp|cs|c#)\b", re.IGNORECASE),
     re.compile(r"\bMonoBehaviour\b"),
     re.compile(r"^--- !u!", re.MULTILINE),
     re.compile(r"\bnamespace\s+Match3\b"),
     re.compile(r"\bm_ObjectHideFlags\b"),
+    re.compile(r"\busing\s+UnityEngine\b"),
+    re.compile(r"\bpublic\s+(?:(?:sealed|static|abstract|partial)\s+)*class\s+\w"),
+    re.compile(r"\bguid:\s*[0-9a-fA-F]{8,}"),
+    re.compile(r"\bfileID:\s*-?\d+"),
 )
+
+# Any fenced block (labelled or not) whose body looks like C#.
+CODE_FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
+CSHARP_KEYWORD = re.compile(
+    r"\b(using|namespace|class|struct|enum|void|public|private|protected|static|override)\b")
+CSHARP_PUNCT = re.compile(r"[;{}]\s*$", re.MULTILINE)
+
+# Creative drafts: owner approval must stay pending and may never be claimed.
+CREATIVE_DOC_PREFIXES = ("FRR-G04-001", "FRR-G07-009")
+APPROVAL_CLAIM = re.compile(
+    r"owner[\s-]+approved"
+    r"|approved\s+by\s+(?:the\s+)?owner"
+    r"|owner\s+(?:has\s+)?(?:signed\s+off|accepted)"
+    r"|signed\s+off\s+by\s+(?:the\s+)?owner"
+    r"|owner\s+approval:\s*`?(?:granted|given|received|obtained|done|yes|approved|not\s+required)",
+    re.IGNORECASE)
 
 MD_LINK = re.compile(r"\[[^\]]*\]\(([^)#\s]+)(?:#[^)]*)?\)")
 
 
 def _blocklist_patterns():
     for term in IP_BLOCKLIST:
-        escaped = re.escape(term).replace(r"\ ", r"[\s-]+")
+        # Spaces and hyphens are interchangeable ("one ring" / "one-ring").
+        escaped = r"[\s-]+".join(re.escape(part) for part in re.split(r"[\s-]+", term))
         yield term, re.compile(r"(?<![A-Za-z])" + escaped + r"(?![A-Za-z])", re.IGNORECASE)
 
 
@@ -106,6 +128,23 @@ def check_copy_markers(name: str, text: str) -> list[str]:
         if match:
             line = text.count("\n", 0, match.start()) + 1
             errors.append(f"{name}:{line}: looks like copied Unity/C# source ({pattern.pattern})")
+    for block in CODE_FENCE.finditer(text):
+        body = block.group(1)
+        if CSHARP_KEYWORD.search(body) and CSHARP_PUNCT.search(body):
+            line = text.count("\n", 0, block.start()) + 1
+            errors.append(f"{name}:{line}: code fence looks like C# source")
+    return errors
+
+
+def check_creative_approval(name: str, text: str) -> list[str]:
+    """Creative drafts keep 'Owner approval: required' and never claim approval."""
+    errors = []
+    head = "\n".join(text.splitlines()[:25])
+    if not re.search(r"^Owner approval:\s*required\b", head, re.MULTILINE):
+        errors.append(f"{name}: creative draft must keep header 'Owner approval: required'")
+    for match in APPROVAL_CLAIM.finditer(text):
+        line = text.count("\n", 0, match.start()) + 1
+        errors.append(f"{name}:{line}: creative draft claims owner approval ('{match.group(0)}')")
     return errors
 
 
@@ -151,6 +190,8 @@ def check_text(name: str, text: str, base: Path) -> list[str]:
     errors += check_blocklist(name, text)
     errors += check_copy_markers(name, text)
     errors += check_links(name, text, base)
+    if name.startswith(CREATIVE_DOC_PREFIXES):
+        errors += check_creative_approval(name, text)
     if name.startswith("FRR-G04-001"):
         errors += check_world_order(name, text)
     if name.startswith("FRR-G07-009"):
@@ -202,6 +243,33 @@ def self_test() -> int:
         ("species count wrong", "FRR-G07-009_s.md",
          good_header + "".join(species.splitlines(True)[:5]), True),
         ("species right", "FRR-G07-009_s.md", good_header + species, False),
+        # Widened copy markers
+        ("unlabelled fence with C#", "x.md",
+         good_header + "```\nint score = 0;\nvoid Tick() {\n}\n```\n", True),
+        ("text-labelled fence with C#", "x.md",
+         good_header + "```text\nprivate int moves;\n```\n", True),
+        ("using UnityEngine in prose", "x.md", good_header + "It starts with using UnityEngine; then\n", True),
+        ("public class in prose", "x.md", good_header + "see public class Level for details\n", True),
+        ("Unity guid line", "x.md", good_header + "guid: 0123456789abcdef0123456789abcdef\n", True),
+        ("Unity fileID line", "x.md", good_header + "{fileID: 11400000}\n", True),
+        ("plain command fence is not C#", "x.md",
+         good_header + "```\npython tools/check_design_docs.py --self-test\n```\n", False),
+        # Multi-word blocklist terms with space or hyphen
+        ("middle earth with space", "x.md", good_header + "Set in Middle Earth.\n", True),
+        ("middle-earth with hyphen", "x.md", good_header + "Set in middle-earth.\n", True),
+        # Creative approval rule
+        ("creative doc approval not required", "FRR-G04-001_w.md",
+         good_header.replace("Owner approval: required", "Owner approval: not required") + worlds, True),
+        ("creative doc header missing required", "FRR-G07-009_s.md",
+         good_header.replace("Owner approval: required", "Owner approval: pending") + species, True),
+        ("creative doc claims approval in header", "FRR-G07-009_s.md",
+         good_header.replace("Owner approval: required", "Owner approval: granted") + species, True),
+        ("creative doc claims approval in body", "FRR-G04-001_w.md",
+         good_header + worlds + "These names were owner-approved.\n", True),
+        ("creative doc pending approval is fine", "FRR-G04-001_w.md",
+         good_header + worlds + "Names stay proposals until the owner reviews them.\n", False),
+        ("approval rule only for creative docs", "FRR-G03-001_r.md",
+         good_header.replace("Owner approval: required", "Owner approval: pending"), False),
     ]
     failures = 0
     for label, name, text, expect_errors in cases:

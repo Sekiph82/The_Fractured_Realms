@@ -15,6 +15,6 @@ python tools/check_design_docs.py --self-test
 python tools/check_design_docs.py
 ```
 
-The checker looks for required header fields, forbidden self-declared PASS states, third-party fantasy IP terms, pasted Unity/C# source or scene YAML, broken relative links, canonical world order and a complete species table. It is a hygiene aid, not legal clearance, Unity evidence or an independent audit.
+The checker looks for required header fields, forbidden self-declared PASS states, third-party fantasy IP terms, pasted Unity/C# source or scene YAML (including unlabelled code fences, `guid:`/`fileID:` lines), broken relative links, canonical world order, a complete species table, and that the creative drafts (FRR-G04-001, FRR-G07-009) keep `Owner approval: required` and never claim approval. It is a hygiene aid, not legal clearance, Unity evidence or an independent audit.
 
 All rows stay gated by Engine ENG-M24, Level Factory LFX-M14 and Visual-UI-Factory VUF-M11 independent PASS for any implementation, Unity proof or content production.

@@ -49,10 +49,10 @@ What was done (2026-12-14):
 
 | Step | Result | Status |
 | --- | --- | --- |
-| Automated screen: `python tools/check_design_docs.py` scans every `design/*.md` file, whole-word and case-insensitive, against a blocklist of Tolkien-legendarium and other well-known fantasy/game franchise terms kept in the script | 0 hits (see the branch's QA evidence) | Done; a screening aid, not exhaustive |
+| Automated screen: `python tools/check_design_docs.py` scans every `design/*.md` file, whole-word and case-insensitive, against a blocklist of Tolkien-legendarium and other well-known fantasy/game franchise terms kept in the script | 0 hits when the command is run on this directory (it prints `0 violations`; rerun it to reproduce) | Done; a screening aid, not exhaustive |
 | Template check: no species uses the familiar fantasy-race templates (immortal forest archers, bearded underground smiths, brutish green warriors, small pastoral folk, walking tree shepherds, fire demons) | Body plans in section 2 avoid all of them | Done by the author; needs independent QA |
-| Name check against well-known franchises, from the author's general knowledge | No known collision found for the six names, "Mender" or "Concord" in this context | NOT a legal search |
-| Trademark/registry search for names used in store metadata or marketing | Not done | NOT_VERIFIED; owner/legal, FRR-G11-001 |
+| Name check against well-known franchises, from the author's general knowledge | No known collision found for the six species names or "Mender". Known overlap: "Concord" was the title of a 2024 Sony Interactive Entertainment video game. Low risk as an in-world term, but it is listed for trademark review before any use in store metadata or marketing | NOT a legal search; "Concord" flagged for FRR-G11-001 |
+| Trademark/registry search for names used in store metadata or marketing, starting with "Concord" | Not done | NOT_VERIFIED; owner/legal, FRR-G11-001 |
 | Turkish meaning/pronunciation review of the names | Not done | NOT_VERIFIED; FRR-G09-002 |
 | Visual originality of species art | No art exists yet; art comes only from the VUF approved catalog and owner approval | BLOCKED by VUF-M11, IMG-V3 rows, FRR-G01-009 |
 
