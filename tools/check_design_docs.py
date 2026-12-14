@@ -84,17 +84,38 @@ APPROVAL_CLAIM = re.compile(
     r"|owner\s+(?:has\s+|have\s+)?(?:approved|accepted|signed\s+off|agreed)"
     r"|owner\s+approval:\s*`?(?!required\b)\w+",
     re.IGNORECASE)
-# A claim phrase is not a claim when it directly follows a pending/negating word,
-# e.g. "needs owner sign-off", "not yet owner-approved", "until accepted by the owner".
+# A claim phrase is not a claim only when it directly follows a pending verb or a negation,
+# e.g. "needs owner sign-off", "awaiting owner sign-off", "not yet owner-approved".
+# Temporal words (after/before/until/once/when) are deliberately NOT exemptions:
+# "finalised after owner sign-off" asserts that the sign-off happened.
 PENDING_BEFORE = re.compile(
-    r"\b(?:pending|needs?|need\s+an?|requires?|required|awaiting|await|until|before|without|"
-    r"not(?:\s+yet)?|never|no|unless|after)\s+(?:the\s+|an?\s+|explicit\s+|final\s+)?$",
+    r"\b(?:pending|needs?|need\s+an?|requires?|required|awaiting|await|without|"
+    r"not(?:\s+yet)?|never|no|unless)\s+(?:the\s+|an?\s+|explicit\s+|final\s+)?$",
     re.IGNORECASE)
 # Words that must not follow "required" on the "Owner approval:" header line.
 HEADER_CLAIM_WORDS = re.compile(
     r"\b(?:granted|given|received|obtained|approved|accepted|signed|sign[\s-]?off|signoff|"
     r"done|yes|complete|completed|cleared|confirmed|satisfied|waived)\b",
     re.IGNORECASE)
+
+# Bare identifiers that look like pasted Unity/asset data: a 32-hex Unity GUID
+# (not part of a longer hex run, so 40-hex git SHAs stay allowed) or a dashed UUID.
+BARE_GUID = re.compile(
+    r"(?<![0-9A-Fa-f])(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![0-9A-Fa-f])")
+
+# Exact layouts (mirrors Dino_Islands tools/check_design_docs.py at 51678c7): any coordinate
+# pair, inline x/y, row/column cell reference, YAML x/y pair, or a character grid of two or
+# more consecutive grid-only lines. Board sizes such as "9x9" or "6 x 7" stay allowed.
+LAYOUT_MARKERS = (
+    ("coordinate pair", re.compile(r"[(\[]\s*\d+\s*[,;]\s*\d+\s*[)\]]")),
+    ("inline x/y", re.compile(r"\bx\s*[=:]\s*\d+\s*[,;]?\s*y\s*[=:]\s*\d+", re.IGNORECASE)),
+    ("row/column cell", re.compile(
+        r"\b(?:row|column|col|cell|tile)s?\s*#?\d+\s*(?:,|/|and|x)\s*(?:(?:row|column|col)\s*#?)?\d+\b",
+        re.IGNORECASE)),
+    ("scene x/y layout", re.compile(r"^\s*-?\s*x:\s*\d+\s*\n\s*y:\s*\d+", re.MULTILINE)),
+)
+GRID_LINE = re.compile(r"^\s*(?:[.#*_oOxXB0-9]\s*){4,}$")
 
 # Monetization/tracking features are owner-reserved and OFF. Any line in a design draft
 # that mentions them must also carry an explicit guard word saying they stay off/gated.
@@ -183,6 +204,29 @@ def check_creative_approval(name: str, text: str) -> list[str]:
     return errors
 
 
+def check_guids_and_layouts(name: str, text: str) -> list[str]:
+    """Reject bare GUIDs/UUIDs and exact board layouts (coordinates, cells, grids)."""
+    errors = []
+    for match in BARE_GUID.finditer(text):
+        line = text.count("\n", 0, match.start()) + 1
+        errors.append(f"{name}:{line}: bare GUID/UUID '{match.group(0)}' looks like pasted asset data")
+    for label, pattern in LAYOUT_MARKERS:
+        for match in pattern.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            errors.append(f"{name}:{line}: looks like exact board layout data "
+                          f"({label}: '{match.group(0).strip()}')")
+    run_start = None
+    for number, line in enumerate(text.splitlines() + [""], start=1):
+        if GRID_LINE.match(line):
+            run_start = run_start or number
+            continue
+        if run_start is not None and number - run_start >= 2:
+            errors.append(f"{name}:{run_start}: looks like a character board grid "
+                          f"({number - run_start} grid lines)")
+        run_start = None
+    return errors
+
+
 def check_ads_iap_tracking(name: str, text: str) -> list[str]:
     """Ads, IAP and tracking are owner-reserved and OFF; mentions must say so on the same line."""
     errors = []
@@ -237,6 +281,7 @@ def check_text(name: str, text: str, base: Path) -> list[str]:
     errors += check_copy_markers(name, text)
     errors += check_links(name, text, base)
     errors += check_ads_iap_tracking(name, text)
+    errors += check_guids_and_layouts(name, text)
     if name.startswith(CREATIVE_DOC_PREFIXES):
         errors += check_creative_approval(name, text)
     if name.startswith("FRR-G04-001"):
@@ -355,6 +400,32 @@ def self_test() -> int:
         ("guarded mentions are fine", "x.md", good_header
          + "No forced monetization.\nAds, IAP and tracking stay OFF (owner-reserved).\n", False),
         ("ad-like substrings are not ads", "x.md", good_header + "Read the header; add a road and a badge.\n", False),
+        # Temporal words are not pending exemptions (QA bug in efab02c)
+        ("'finalised after owner sign-off'", "FRR-G04-001_w.md",
+         good_header + worlds + "Story finalised after owner sign-off.\n", True),
+        ("'approved before owner sign-off was needed'", "FRR-G07-009_s.md",
+         good_header + species + "Names approved before owner sign-off was needed.\n", True),
+        ("'locked until owner sign-off' is not exempt", "FRR-G03-001_r.md",
+         good_header + "Layout locked until owner sign-off.\n", True),
+        ("'needs owner sign-off' still passes", "FRR-G04-001_w.md",
+         good_header + worlds + "Story needs owner sign-off.\n", False),
+        ("'awaiting owner sign-off' still passes", "FRR-G07-009_s.md",
+         good_header + species + "Names are awaiting owner sign-off.\n", False),
+        # Bare GUID / UUID
+        ("bare 32-hex GUID", "x.md", good_header + "Prefab 0123456789abcdef0123456789abcdef here.\n", True),
+        ("dashed UUID", "x.md", good_header + "id 123e4567-e89b-12d3-a456-426614174000\n", True),
+        ("40-hex git SHA is allowed", "x.md",
+         good_header + "Reference commit 026af1f6663e8656e8d12616d4d5873c8a308aa0.\n", False),
+        # Coordinates / grids (mirrors Dino 51678c7)
+        ("single coordinate pair", "x.md", good_header + "One blocker at (4,4).\n", True),
+        ("bracket coordinate pair", "x.md", good_header + "Rune starts at [2, 7].\n", True),
+        ("inline x/y", "x.md", good_header + "Place it at x=3, y=5.\n", True),
+        ("YAML x/y layout", "x.md", good_header + "    x: 1\n    y: 4\n", True),
+        ("row/column cell", "x.md", good_header + "Blocker in row 4, column 1.\n", True),
+        ("cell reference", "x.md", good_header + "See cell 3/6 for the rune.\n", True),
+        ("character grid", "x.md", good_header + "```\nX . X . X\n. X . X .\n```\n", True),
+        ("board size 9x9 is allowed", "x.md", good_header + "A 9x9 board and a 6 x 7 board.\n", False),
+        ("single numeric line is not a grid", "x.md", good_header + "2026\n", False),
     ]
     failures = 0
     for label, name, text, expect_errors in cases:
