@@ -104,13 +104,16 @@ ADJECTIVE_DETERMINER = re.compile(
 AFFIRMATION = re.compile(
     r"(?<![A-Za-z])(?:done|yes|ok|okay\w*|granted|obtained|received|given|gave|secured|signed|"
     r"complete|completed|approved|accepted|in\s+place|in\s+hand|on\s+file|have|has|had|got|gotten|"
-    r"cleared|confirmed|finali[sz]ed|achieved|recorded|greenlit)(?![A-Za-z])|[✓✔✅]",
+    r"cleared|confirmed|finali[sz]ed|achieved|recorded|greenlit|"
+    # v4: any negation or further completion word in the clause fails it
+    r"no\s+longer|not|never|satisfied|met|waived|resolved|fulfill?ed|lifted|closed|settled|passed"
+    r")(?![A-Za-z])|n't(?![A-Za-z])|[✓✔✅]",
     re.IGNORECASE)
 CLAUSE_SPLIT = re.compile(r"(?<=[.;!?])\s+|\n")
 # Quote, hyphen and space look-alikes and invisible characters are normalised first.
 _QUOTES = {**dict.fromkeys(map(ord, "‘’‚‛′ʼ＇"), "'"),
            **dict.fromkeys(map(ord, "“”„‟″＂"), '"')}
-_HYPHENS = dict.fromkeys(map(ord, "‐‑‒–−﹣－"), "-")
+_HYPHENS = dict.fromkeys(map(ord, "‐‑‒–—−﹣－"), "-")
 _SPACES = dict.fromkeys(map(ord, "   "), " ")
 _INVISIBLE = dict.fromkeys(map(ord, "­​‌‍⁠﻿"), None)
 
@@ -602,6 +605,33 @@ def self_test() -> int:
         ("32-hex labelled hash is allowed", "x.md",
          good_header + "Pack hash 0123456789abcdef0123456789abcdef (sha-256 prefix)\n", False),
         ("'....' lines are not a grid", "x.md", good_header + "....\n....\n", False),
+        # v4: negation before a template (QA FAIL on 7d3d62a)
+        ("'no longer pending owner approval'", "FRR-G07-009_s.md",
+         good_header + species + "Names are no longer pending owner approval.\n", True),
+        ("'no longer requires owner approval'", "FRR-G04-001_w.md",
+         good_header + worlds + "Story no longer requires owner approval.\n", True),
+        ("'Did not need owner approval.'", "FRR-G03-001_r.md", good_header + "Did not need owner approval.\n", True),
+        ("'didn't need owner sign-off'", "FRR-G04-001_w.md",
+         good_header + worlds + "Story didn't need owner sign-off.\n", True),
+        ("'never needs owner approval'", "FRR-G07-009_s.md",
+         good_header + species + "Lore never needs owner approval.\n", True),
+        # v4: missing completion words
+        ("'Pending owner approval: satisfied.'", "FRR-G04-001_w.md",
+         good_header + worlds + "Pending owner approval: satisfied.\n", True),
+        ("'Owner sign-off is required: met.'", "FRR-G07-009_s.md",
+         good_header + species + "Owner sign-off is required: met.\n", True),
+        ("'Pending owner approval, now waived.'", "FRR-G03-001_r.md",
+         good_header + "Pending owner approval, now waived.\n", True),
+        ("'Pending owner approval, now resolved.'", "FRR-G04-001_w.md",
+         good_header + worlds + "Pending owner approval, now resolved.\n", True),
+        ("'Pending owner approval, now fulfilled.'", "FRR-G07-009_s.md",
+         good_header + species + "Pending owner approval, now fulfilled.\n", True),
+        ("'requires owner approval: lifted/closed/settled/passed'", "FRR-G04-001_w.md",
+         good_header + worlds + "Requires owner approval: lifted, closed, settled, passed.\n", True),
+        ("em dash (U+2014) before met", "FRR-G04-001_w.md",
+         good_header + worlds + "Pending owner approval \u2014 met.\n", True),
+        ("'met' does not match metal/metric", "FRR-G04-001_w.md",
+         good_header + worlds + "Pending owner approval for the metal and metric art.\n", False),
     ]
     failures = 0
     for label, name, text, expect_errors in cases:
