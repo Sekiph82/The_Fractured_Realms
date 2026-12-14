@@ -75,13 +75,39 @@ CSHARP_KEYWORD = re.compile(
 CSHARP_PUNCT = re.compile(r"[;{}]\s*$", re.MULTILINE)
 
 # Creative drafts: owner approval must stay pending and may never be claimed.
-CREATIVE_DOC_PREFIXES = ("FRR-G04-001", "FRR-G07-009")
+CREATIVE_DOC_PREFIXES = ("FRR-G03-001", "FRR-G04-001", "FRR-G07-009")
 APPROVAL_CLAIM = re.compile(
-    r"owner[\s-]+approved"
-    r"|approved\s+by\s+(?:the\s+)?owner"
-    r"|owner\s+(?:has\s+)?(?:signed\s+off|accepted)"
-    r"|signed\s+off\s+by\s+(?:the\s+)?owner"
-    r"|owner\s+approval:\s*`?(?:granted|given|received|obtained|done|yes|approved|not\s+required)",
+    r"owner[\s-]+(?:approved|accepted|signed(?:[\s-]+off)?|sanctioned|confirmed)"
+    r"|owner(?:'s)?[\s-]+(?:sign[\s-]?off|signoff|approval\s+(?:was\s+|has\s+been\s+|is\s+)?"
+    r"(?:granted|given|received|obtained|recorded|complete|completed))"
+    r"|(?:approved|accepted|signed[\s-]+off|sanctioned|confirmed|ok'?d|cleared)\s+by\s+(?:the\s+)?owner"
+    r"|owner\s+(?:has\s+|have\s+)?(?:approved|accepted|signed\s+off|agreed)"
+    r"|owner\s+approval:\s*`?(?!required\b)\w+",
+    re.IGNORECASE)
+# A claim phrase is not a claim when it directly follows a pending/negating word,
+# e.g. "needs owner sign-off", "not yet owner-approved", "until accepted by the owner".
+PENDING_BEFORE = re.compile(
+    r"\b(?:pending|needs?|need\s+an?|requires?|required|awaiting|await|until|before|without|"
+    r"not(?:\s+yet)?|never|no|unless|after)\s+(?:the\s+|an?\s+|explicit\s+|final\s+)?$",
+    re.IGNORECASE)
+# Words that must not follow "required" on the "Owner approval:" header line.
+HEADER_CLAIM_WORDS = re.compile(
+    r"\b(?:granted|given|received|obtained|approved|accepted|signed|sign[\s-]?off|signoff|"
+    r"done|yes|complete|completed|cleared|confirmed|satisfied|waived)\b",
+    re.IGNORECASE)
+
+# Monetization/tracking features are owner-reserved and OFF. Any line in a design draft
+# that mentions them must also carry an explicit guard word saying they stay off/gated.
+ADS_IAP_TRACKING = re.compile(
+    r"(?<![A-Za-z])(?:ads?|advert\w*|advertis\w*|rewarded\s+video|interstitials?|banner\s+ads?|"
+    r"iap|in[\s-]app\s+purchas\w*|purchas\w*|microtransactions?|monetis\w*|monetiz\w*|paywalls?|"
+    r"loot\s*box\w*|gacha|premium\s+currency|subscriptions?|"
+    r"tracking|trackers?|telemetry|analytics|attribution|idfa|gaid|advertising\s+id|"
+    r"fingerprint\w*|profiling|personal\s+data)(?![A-Za-z])",
+    re.IGNORECASE)
+ADS_GUARD = re.compile(
+    r"\b(?:no|not|never|off|disabled|without|forbidden|excluded|blocked|gated|"
+    r"owner[\s-]+reserved|owner[\s-]+only|pending\s+owner|requires?\s+owner)\b",
     re.IGNORECASE)
 
 MD_LINK = re.compile(r"\[[^\]]*\]\(([^)#\s]+)(?:#[^)]*)?\)")
@@ -139,12 +165,32 @@ def check_copy_markers(name: str, text: str) -> list[str]:
 def check_creative_approval(name: str, text: str) -> list[str]:
     """Creative drafts keep 'Owner approval: required' and never claim approval."""
     errors = []
-    head = "\n".join(text.splitlines()[:25])
-    if not re.search(r"^Owner approval:\s*required\b", head, re.MULTILINE):
-        errors.append(f"{name}: creative draft must keep header 'Owner approval: required'")
+    head_lines = text.splitlines()[:25]
+    header = [ln for ln in head_lines if ln.startswith("Owner approval:")]
+    if len(header) != 1 or not re.match(r"^Owner approval:\s*required\b", header[0]):
+        errors.append(f"{name}: creative draft must keep exactly one header 'Owner approval: required'")
+    else:
+        claim = HEADER_CLAIM_WORDS.search(header[0])
+        if claim:
+            errors.append(f"{name}: 'Owner approval' header contains approval claim '{claim.group(0)}'")
     for match in APPROVAL_CLAIM.finditer(text):
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        before = text[line_start:match.start()]
+        if PENDING_BEFORE.search(before):
+            continue
         line = text.count("\n", 0, match.start()) + 1
         errors.append(f"{name}:{line}: creative draft claims owner approval ('{match.group(0)}')")
+    return errors
+
+
+def check_ads_iap_tracking(name: str, text: str) -> list[str]:
+    """Ads, IAP and tracking are owner-reserved and OFF; mentions must say so on the same line."""
+    errors = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        match = ADS_IAP_TRACKING.search(line)
+        if match and not ADS_GUARD.search(line):
+            errors.append(f"{name}:{number}: mentions '{match.group(0)}' without an OFF/gated guard "
+                          "(ads, IAP and tracking are owner-reserved)")
     return errors
 
 
@@ -190,6 +236,7 @@ def check_text(name: str, text: str, base: Path) -> list[str]:
     errors += check_blocklist(name, text)
     errors += check_copy_markers(name, text)
     errors += check_links(name, text, base)
+    errors += check_ads_iap_tracking(name, text)
     if name.startswith(CREATIVE_DOC_PREFIXES):
         errors += check_creative_approval(name, text)
     if name.startswith("FRR-G04-001"):
@@ -268,8 +315,46 @@ def self_test() -> int:
          good_header + worlds + "These names were owner-approved.\n", True),
         ("creative doc pending approval is fine", "FRR-G04-001_w.md",
          good_header + worlds + "Names stay proposals until the owner reviews them.\n", False),
-        ("approval rule only for creative docs", "FRR-G03-001_r.md",
+        ("approval rule only for creative docs", "FRR-G02-001_r.md",
          good_header.replace("Owner approval: required", "Owner approval: pending"), False),
+        # Hardened approval rule (bypass wordings found by QA)
+        ("header 'required - granted'", "FRR-G04-001_w.md",
+         good_header.replace("Owner approval: required", "Owner approval: required \u2014 granted") + worlds, True),
+        ("header 'required (approved 2026-12-14)'", "FRR-G07-009_s.md",
+         good_header.replace("Owner approval: required", "Owner approval: required (approved 2026-12-14)")
+         + species, True),
+        ("duplicate approval header", "FRR-G04-001_w.md",
+         good_header + "Owner approval: granted\n" + worlds, True),
+        ("body 'accepted by the owner'", "FRR-G07-009_s.md",
+         good_header + species + "Names were accepted by the owner.\n", True),
+        ("body 'owner sign-off'", "FRR-G04-001_w.md",
+         good_header + worlds + "Story has owner sign-off.\n", True),
+        ("body 'owner signoff received'", "FRR-G04-001_w.md",
+         good_header + worlds + "Owner signoff received in chat.\n", True),
+        ("body 'owner approval was granted'", "FRR-G04-001_w.md",
+         good_header + worlds + "Owner approval was granted.\n", True),
+        ("body 'owner has approved'", "FRR-G07-009_s.md",
+         good_header + species + "The owner has approved the lexicon.\n", True),
+        ("leading filler does not hide a claim", "FRR-G04-001_w.md",
+         good_header + worlds + "No doubt, owner-approved.\n", True),
+        ("pending sign-off wording is fine", "FRR-G04-001_w.md",
+         good_header + worlds + "Story needs owner sign-off; names are not yet owner-approved.\n", False),
+        # G03-001 is now a creative doc
+        ("G03-001 header 'not required'", "FRR-G03-001_r.md",
+         good_header.replace("Owner approval: required", "Owner approval: not required"), True),
+        ("G03-001 body claim", "FRR-G03-001_r.md", good_header + "Sealed runes were owner-approved.\n", True),
+        ("G03-001 correct header", "FRR-G03-001_r.md", good_header, False),
+        # Ads / IAP / tracking guard
+        ("rewarded ads without guard", "x.md", good_header + "Players watch rewarded ads for lives.\n", True),
+        ("IAP without guard", "x.md", good_header + "Sell a gem bundle via IAP.\n", True),
+        ("in-app purchase without guard", "x.md", good_header + "Offer an in-app purchase pack.\n", True),
+        ("monetization without guard", "x.md", good_header + "World 3 drives monetization.\n", True),
+        ("tracking without guard", "x.md", good_header + "Add player tracking to the map.\n", True),
+        ("analytics/telemetry without guard", "x.md", good_header + "Send telemetry and analytics events.\n", True),
+        ("attribution without guard", "x.md", good_header + "Use install attribution.\n", True),
+        ("guarded mentions are fine", "x.md", good_header
+         + "No forced monetization.\nAds, IAP and tracking stay OFF (owner-reserved).\n", False),
+        ("ad-like substrings are not ads", "x.md", good_header + "Read the header; add a road and a badge.\n", False),
     ]
     failures = 0
     for label, name, text, expect_errors in cases:

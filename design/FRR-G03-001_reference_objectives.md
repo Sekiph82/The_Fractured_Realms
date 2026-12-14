@@ -2,7 +2,7 @@
 
 Task ID: FRR-G03-001 (root `TASKS.md`, milestone FRR-G03)
 Status: `DRAFT_PENDING_INDEPENDENT_QA` (documentation deliverable only; the row stays unchecked)
-Owner approval: required for any creative choice in this note; the piece and obstacle named in section 4 are proposals pending owner approval (FRR-G01-009/010), and level feel and pacing are owner-approved later in FRR-G03-008
+Owner approval: required for any creative choice in this note; the piece and obstacle named in section 4 are proposals pending owner approval (FRR-G01-009/010), and level feel and pacing need owner approval later in FRR-G03-008
 Gate: Unity smoke, Level Factory schema match and level authoring stay BLOCKED by ENG-M24, LFX-M14 and VUF-M11 independent PASS
 Author: The Fractured Realms Claude specialist, 2026-12-14. Source base: `Sekiph82/The_Fractured_Realms` `980e50e`.
 

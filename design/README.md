@@ -4,7 +4,7 @@ These files are documentation drafts for existing root `TASKS.md` rows. Under th
 
 | File | TASKS.md row | Status |
 | --- | --- | --- |
-| [FRR-G03-001_reference_objectives.md](FRR-G03-001_reference_objectives.md) | FRR-G03-001 Document first 3 reference objectives | DRAFT_PENDING_INDEPENDENT_QA |
+| [FRR-G03-001_reference_objectives.md](FRR-G03-001_reference_objectives.md) | FRR-G03-001 Document first 3 reference objectives | DRAFT_PENDING_INDEPENDENT_QA, owner approval required for its creative proposals |
 | [FRR-G04-001_world_plan.md](FRR-G04-001_world_plan.md) | FRR-G04-001 World plan | DRAFT_PENDING_INDEPENDENT_QA, owner creative approval required |
 | [FRR-G07-009_species_ip_dossier.md](FRR-G07-009_species_ip_dossier.md) | FRR-G07-009 Thematic extension 1 | DRAFT_PENDING_INDEPENDENT_QA, owner creative approval required |
 
@@ -15,6 +15,6 @@ python tools/check_design_docs.py --self-test
 python tools/check_design_docs.py
 ```
 
-The checker looks for required header fields, forbidden self-declared PASS states, third-party fantasy IP terms, pasted Unity/C# source or scene YAML (including unlabelled code fences, `guid:`/`fileID:` lines), broken relative links, canonical world order, a complete species table, and that the creative drafts (FRR-G04-001, FRR-G07-009) keep `Owner approval: required` and never claim approval. It is a hygiene aid, not legal clearance, Unity evidence or an independent audit.
+The checker looks for required header fields, forbidden self-declared PASS states, third-party fantasy IP terms, pasted Unity/C# source or scene YAML (including unlabelled code fences, `guid:`/`fileID:` lines), broken relative links, canonical world order, a complete species table, that the creative drafts (FRR-G03-001, FRR-G04-001, FRR-G07-009) keep exactly one `Owner approval: required` header and never claim approval (including wordings such as "accepted by the owner" or "owner sign-off"), and that any mention of ads, IAP, purchases, monetization, tracking, telemetry, analytics or attribution says on the same line that it stays off or gated. It is a hygiene aid, not legal clearance, Unity evidence or an independent audit.
 
 All rows stay gated by Engine ENG-M24, Level Factory LFX-M14 and Visual-UI-Factory VUF-M11 independent PASS for any implementation, Unity proof or content production.
